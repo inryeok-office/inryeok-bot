@@ -30,6 +30,11 @@ services:
       args: {PYTHON_VERSION: "3.13"}
     command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
     ports: ["127.0.0.1:8000:8000"]
+    networks:
+      default:
+      # Public HTTPS traffic must use the GSMSV-safe MTU gateway.
+      github_egress:
+        gw_priority: 1
     healthcheck:
       test: ["CMD", "curl", "--fail", "http://localhost:8000/health/live"]
       interval: 30s
@@ -47,6 +52,10 @@ services:
         source: ${EXECUTOR_SOCKET_DIR_HOST:-/run/inryeok-bot}
         target: /run/inryeok-bot
         read_only: true
+    networks:
+      default:
+      github_egress:
+        gw_priority: 1
     healthcheck:
       test: ["CMD", "python", "-c", "import pathlib,sys;sys.exit(b'app.jobs.worker' not in pathlib.Path('/proc/1/cmdline').read_bytes())"]
       interval: 30s
@@ -120,6 +129,13 @@ volumes:
   review-work:
   caddy-data:
   caddy-config:
+
+networks:
+  github_egress:
+    driver: bridge
+    driver_opts:
+      # GSMSV's outbound path requires an MTU no higher than 1400 for TLS.
+      com.docker.network.driver.mtu: "1400"
 
 secrets:
   github_app_private_key:
