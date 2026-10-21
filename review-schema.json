@@ -10,7 +10,7 @@
       "type": "array", "maxItems": 100,
       "items": {
         "type": "object", "additionalProperties": false,
-        "required": ["scope", "path", "line", "side", "review_type", "category", "severity", "confidence", "title", "body", "condition", "impact", "evidence", "suggested_fix", "domain", "relation_to_change", "introduced_by_pr", "changed_symbol", "causal_evidence", "changed_file_anchor", "defect_identity", "causal_chain", "why_it_matters", "suggested_action", "suggested_patch", "blocking", "style_guide_reference"],
+        "required": ["scope", "path", "line", "side", "review_type", "category", "severity", "confidence", "title", "body", "condition", "impact", "evidence", "suggested_fix", "domain", "relation_to_change", "introduced_by_pr", "changed_symbol", "causal_evidence", "changed_file_anchor", "related_context_path", "related_context_relation", "defect_identity", "causal_chain", "why_it_matters", "suggested_action", "suggested_patch", "blocking", "style_guide_reference"],
         "properties": {
           "scope": {"type": "string", "enum": ["LINE", "FILE", "PR"]},
           "path": {"type": ["string", "null"], "maxLength": 1024},
@@ -31,6 +31,8 @@
           "introduced_by_pr": {"type": ["boolean", "null"]},
           "changed_symbol": {"type": ["string", "null"], "maxLength": 300},
           "causal_evidence": {"type": ["string", "null"], "maxLength": 1200},
+          "related_context_path": {"type": ["string", "null"], "maxLength": 1024},
+          "related_context_relation": {"type": ["string", "null"], "enum": ["INSTRUCTION", "DEFINITION", "IMPORT", "INTERFACE_IMPLEMENTATION", "DTO_CONTRACT", "CALLER_CALLEE", "CONFIGURATION", "TEST", null]},
           "defect_identity": {"type": ["string", "null"], "maxLength": 128, "pattern": "^[a-z][a-z0-9_]+$"},
           "causal_chain": {"type": ["array", "null"], "minItems": 3, "maxItems": 3, "items": {"type": "string", "minLength": 1, "maxLength": 128}},
           "why_it_matters": {"type": ["string", "null"], "maxLength": 1200},

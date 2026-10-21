@@ -110,18 +110,23 @@ def test_no_findings_review_uses_korean_completion_message() -> None:
     payload = build_review_payload([], 3, "a" * 40)
 
     assert payload["comments"] == []
-    assert "### \uc644\ub8cc" in payload["body"]
-    assert (
-        "\uc218\uc815\uc774 \ud544\uc694\ud55c \ubb38\uc81c\ub97c "
-        "\ucc3e\uc9c0 \ubabb\ud588\uc2b5\ub2c8\ub2e4." in payload["body"]
+    expected = "".join(
+        (
+            "\ubcc0\uacbd\uc0ac\ud56d\uacfc \uad00\ub828 ",
+            "\ucf54\ub4dc \uacbd\ub85c\ub97c \ud655\uc778\ud588\uc73c\uba70, ",
+            "\ud604\uc7ac \uc218\uc815\uc774 \ud544\uc694\ud55c \ubb38\uc81c\ub294 ",
+            "\ubc1c\uacac\ud558\uc9c0 \ubabb\ud588\uc2b5\ub2c8\ub2e4.",
+        )
     )
-    assert "### \uc8fc\uc694 \ub0b4\uc6a9" not in payload["body"]
+    assert expected in payload["body"]
+    assert "\uc778\ub77c\uc778" not in payload["body"]
 
 
 def test_rerun_comparison_is_language_specific_and_non_resolving() -> None:
     comparison = {"new": 1, "still": 2, "not_detected": 3}
-    korean = build_review_payload([], 2, "a" * 40, True, "ko", "marker", comparison)["body"]
-    english = build_review_payload([], 2, "a" * 40, True, "en", "marker", comparison)["body"]
+    finding = _finding()
+    korean = build_review_payload([finding], 2, "a" * 40, True, "ko", "marker", comparison)["body"]
+    english = build_review_payload([finding], 2, "a" * 40, True, "en", "marker", comparison)["body"]
     assert "### \uc7ac\ub9ac\ubdf0 \ube44\uad50" in korean
     assert "\uc0c8\ub85c\uc6b4 Finding | 1" in korean
     assert "\ud574\uacb0\uc744 \ud655\uc815" in korean

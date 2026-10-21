@@ -1,4 +1,10 @@
-from app.codex.schemas import ChangedAnchorKind, ChangedFileAnchor, ChangeRelation, FindingScope
+from app.codex.schemas import (
+    ChangedAnchorKind,
+    ChangedFileAnchor,
+    ChangeRelation,
+    FindingScope,
+    RelatedContextRelation,
+)
 from app.review.diff import ChangedFile, parse_unified_diff
 from app.review.validator import validate_findings_with_diagnostics
 from tests.test_validation import finding
@@ -57,12 +63,15 @@ def test_cross_file_requires_changed_path_or_symbol_in_causal_evidence():
                     path="api.py",
                     line=4,
                 ),
+                related_context_path="src/caller.py",
+                related_context_relation=RelatedContextRelation.CALLER_CALLEE,
             )
         ],
         changed,
         0.8,
         True,
         10,
+        related_context_relations={"src/caller.py": {"CALLER_CALLEE"}},
     )
     assert len(accepted.findings) == 1
 

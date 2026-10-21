@@ -8,6 +8,7 @@ from app.codex.schemas import (
     ChangeRelation,
     Finding,
     FindingScope,
+    RelatedContextRelation,
     ReviewOutput,
     Severity,
 )
@@ -189,12 +190,15 @@ def test_file_and_pr_findings_are_validated_and_published_as_summary_items():
                 changed_file_anchor=ChangedFileAnchor(
                     kind=ChangedAnchorKind.ADDED_LINE, path="api.py", line=4
                 ),
+                related_context_path="src/caller.py",
+                related_context_relation=RelatedContextRelation.CALLER_CALLEE,
             ),
         ],
         changed,
         0.8,
         True,
         10,
+        related_context_relations={"src/caller.py": {"CALLER_CALLEE"}},
     )
     assert len(result.findings) == 2
     assert result.inline_count == 0

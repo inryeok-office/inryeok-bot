@@ -266,6 +266,20 @@ def _causal_evidence_is_specific(finding: Finding) -> bool:
     return len(words) >= 3 and any(marker in text for marker in CAUSAL_MARKERS)
 
 
+def _related_context_is_valid(
+    finding: Finding, related_context_relations: dict[str, set[str]] | None
+) -> bool:
+    if finding.related_context_path is None or finding.related_context_relation is None:
+        return False
+    try:
+        path = normalize_path(finding.related_context_path)
+    except ValueError:
+        return False
+    if related_context_relations is None:
+        return False
+    return finding.related_context_relation.value in related_context_relations.get(path, set())
+
+
 def _scope_relation_is_valid(finding: Finding, relation: ChangeRelation) -> bool:
     if finding.scope == FindingScope.LINE:
         return relation in {ChangeRelation.DIRECT_CHANGE, ChangeRelation.CROSS_FILE_IMPACT}
@@ -392,6 +406,7 @@ def validate_findings_with_diagnostics(
     allow_suggestions: bool = True,
     allow_questions: bool = True,
     allow_positive_fallback: bool = True,
+    related_context_relations: dict[str, set[str]] | None = None,
 ) -> FindingValidationResult:
     existing = existing_fingerprints or set()
     accepted: list[Finding] = []
@@ -451,6 +466,11 @@ def validate_findings_with_diagnostics(
         )
     )
     for finding_index, finding in indexed:
+        # POSITIVE is retained in the wire enum to parse historical executor
+        # output, but it is never a publishable observation in new runs.
+        if finding.review_type == ReviewType.POSITIVE:
+            reject("POSITIVE_SUPPRESSED", "policy", finding, finding_index)
+            continue
         if finding.defect_identity is not None and not _anchor_matches(
             finding, changed, _expected_anchor_kind(finding, changed, require_anchor=True)
         ):
@@ -508,6 +528,16 @@ def validate_findings_with_diagnostics(
             if not _causal_evidence_is_specific(finding):
                 reject(
                     "CAUSAL_EVIDENCE_NOT_SPECIFIC",
+                    "grounding",
+                    finding,
+                    finding_index,
+                    expected_anchor,
+                    True,
+                )
+                continue
+            if not _related_context_is_valid(finding, related_context_relations):
+                reject(
+                    "RELATED_CONTEXT_UNVERIFIED",
                     "grounding",
                     finding,
                     finding_index,
@@ -608,10 +638,7 @@ def validate_findings_with_diagnostics(
             reject("BELOW_CONFIDENCE", "confidence", finding, finding_index)
             continue
         confidence_count += 1
-        # Collaboration observations are not defect-severity assertions. A
-        # grounded low-severity suggestion, question, or concrete positive is
-        # governed by its own evidence/type policy and bounded inline budget;
-        # do not silently discard it because the defect-only low switch is off.
+        # Questions and suggestions are not defect-severity assertions.
         if (
             finding.severity == Severity.LOW
             and not include_low
@@ -631,12 +658,8 @@ def validate_findings_with_diagnostics(
         if finding.review_type == ReviewType.QUESTION and not allow_questions:
             reject("REVIEW_TYPE_DISABLED", "policy", finding, finding_index)
             continue
-        if finding.review_type == ReviewType.POSITIVE and not allow_positive_fallback:
-            reject("REVIEW_TYPE_DISABLED", "policy", finding, finding_index)
-            continue
-        # "Minimum" applies to actionable review observations.  Questions
-        # and positive observations are separately controlled because their
-        # value is not a severity ladder.
+        # "Minimum" applies to actionable review observations. Questions are
+        # separately controlled because their value is not a severity ladder.
         if (
             finding.review_type
             in {ReviewType.MUST_FIX, ReviewType.SHOULD_FIX, ReviewType.SUGGESTION}
@@ -681,18 +704,12 @@ def validate_findings_with_diagnostics(
     )
     inline_budget = min(5 if has_important else inline_budget, max_findings)
     limited: list[Finding] = []
-    positive_seen = False
     inline_used = 0
     for item in accepted:
-        if item.review_type == ReviewType.POSITIVE and positive_seen:
-            rejected["POSITIVE_LIMIT_EXCEEDED"] += 1
-            continue
         if item.scope == FindingScope.LINE and inline_used >= inline_budget:
             rejected["COMMENT_BUDGET_EXCEEDED"] += 1
             continue
         limited.append(item)
-        if item.review_type == ReviewType.POSITIVE:
-            positive_seen = True
         if item.scope == FindingScope.LINE:
             inline_used += 1
     if len(accepted) > len(limited):

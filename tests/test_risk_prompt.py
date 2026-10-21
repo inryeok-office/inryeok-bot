@@ -14,11 +14,13 @@ from app.review.validator import validate_findings_with_diagnostics
 
 def test_prompt_version_and_ordered_risk_questions():
     plain = build_prompt("a" * 40, "b" * 40, ["a.py"], {})
-    assert PROMPT_VERSION == "detailed-review-v5-collaborative-inline"
-    assert len(PROMPT_VERSION) == 39
+    assert PROMPT_VERSION == "detailed-review-v6-related-context-positive-suppressed"
+    assert len(PROMPT_VERSION) < PROMPT_VERSION_MAX_LENGTH
     assert validate_prompt_version(PROMPT_VERSION) == PROMPT_VERSION
     assert PROMPT_VERSION_MAX_LENGTH == 128
-    assert "Do not return empty" in plain and "Never invent a defect" in plain
+    assert (
+        "Zero findings is a normal successful result" in plain and "Never invent a defect" in plain
+    )
     assert "webhook URL tokens" not in plain
     diff = Path("tests/fixtures/pr190_initial.diff").read_text(encoding="utf-8")
     prompt = build_prompt("a" * 40, "b" * 40, [], {"risk_signals": detect_risks(diff)}, diff)

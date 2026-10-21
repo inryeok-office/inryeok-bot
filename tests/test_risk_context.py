@@ -53,7 +53,7 @@ def test_context_selects_callers_configs_tests_and_excludes_unrelated(tmp_path):
         bounded,
     )
     assert first.truncated and "FILE_BUDGET" in first.reasons
-    assert [item.role for item in first.files] == ["CONFIG", "TEST"]
+    assert [item.role for item in first.files] == ["CALLER_CALLEE", "CONFIGURATION"]
 
 
 def test_unsafe_changed_path_and_invalid_budget(tmp_path):

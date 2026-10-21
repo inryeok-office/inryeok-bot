@@ -21,7 +21,7 @@ def observation(review_type: ReviewType, **changes: object) -> Finding:
     return Finding(**values)
 
 
-def test_actionable_suggestion_and_specific_positive_are_publishable() -> None:
+def test_positive_is_suppressed_and_does_not_consume_inline_budget() -> None:
     changed = {"src/example.py": ChangedFile("src/example.py", frozenset({10, 11}))}
     result = validate_findings_with_diagnostics(
         [
@@ -40,13 +40,12 @@ def test_actionable_suggestion_and_specific_positive_are_publishable() -> None:
         10,
         max_inline_comments=3,
     )
-    assert [item.review_type for item in result.findings] == [
-        ReviewType.SUGGESTION,
-        ReviewType.POSITIVE,
-    ]
+    assert [item.review_type for item in result.findings] == [ReviewType.SUGGESTION]
+    assert result.inline_count == 1
+    assert result.rejection_counts == {"POSITIVE_SUPPRESSED": 1}
 
 
-def test_grounded_low_positive_is_not_filtered_by_defect_low_switch() -> None:
+def test_positive_only_result_is_safely_suppressed() -> None:
     changed = {"src/example.py": ChangedFile("src/example.py", frozenset({10}))}
     result = validate_findings_with_diagnostics(
         [observation(ReviewType.POSITIVE, suggested_action=None)],
@@ -56,7 +55,8 @@ def test_grounded_low_positive_is_not_filtered_by_defect_low_switch() -> None:
         10,
         max_inline_comments=3,
     )
-    assert [item.review_type for item in result.findings] == [ReviewType.POSITIVE]
+    assert result.findings == []
+    assert result.rejection_counts == {"POSITIVE_SUPPRESSED": 1}
 
 
 def test_generic_positive_and_unactionable_question_are_rejected() -> None:
@@ -79,7 +79,7 @@ def test_generic_positive_and_unactionable_question_are_rejected() -> None:
     )
     assert result.findings == []
     assert result.rejection_counts == {
-        "POSITIVE_NOT_SPECIFIC": 1,
+        "POSITIVE_SUPPRESSED": 1,
         "QUESTION_NOT_ACTIONABLE": 1,
     }
 

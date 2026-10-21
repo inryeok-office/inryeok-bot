@@ -79,13 +79,25 @@ def build_review_payload(
     allow_suggested_changes: bool = True,
 ) -> dict[str, Any]:
     language = normalize_locale(language)
-    inline = [item for item in findings if include_inline_comments and item.scope.value == "LINE"]
+    # A legacy executor can still parse POSITIVE, but it must never regain an
+    # inline publishing path through a caller that bypasses semantic validation.
+    publishable = [item for item in findings if item.review_type.value != "POSITIVE"]
+    if not publishable:
+        return {
+            "commit_id": head_sha,
+            "event": "COMMENT",
+            "body": f"{message(language, 'no_findings')}\n\n<!-- inryeok-review:{marker} -->",
+            "comments": [],
+        }
+    inline = [
+        item for item in publishable if include_inline_comments and item.scope.value == "LINE"
+    ]
     summary = [
-        item for item in findings if item.scope.value != "LINE" or not include_inline_comments
+        item for item in publishable if item.scope.value != "LINE" or not include_inline_comments
     ]
     severity, types = (
-        Counter(item.severity.value for item in findings),
-        Counter(item.review_type.value for item in findings),
+        Counter(item.severity.value for item in publishable),
+        Counter(item.review_type.value for item in publishable),
     )
     table = "\n".join(
         f"| {SEVERITY_LABELS[language][key]} | {severity.get(key, 0)} |"
@@ -96,14 +108,14 @@ def build_review_payload(
     )
     overview = (
         message(language, "reviewed_inline", files=reviewed_file_count, inline=len(inline))
-        if findings
+        if publishable
         else message(language, "reviewed", files=reviewed_file_count)
     )
     details = (
         message(language, "key")
         + "\n\n"
-        + "\n".join(_summary_item(item, language) for item in findings)
-        if findings
+        + "\n".join(_summary_item(item, language) for item in publishable)
+        if publishable
         else message(language, "complete") + "\n\n" + message(language, "no_inline")
     )
     if summary:
@@ -113,7 +125,7 @@ def build_review_payload(
             + "\n\n"
             + "\n\n".join(_summary_finding(item, language) for item in summary)
         )
-    if no_reviewable_reason and not findings:
+    if no_reviewable_reason and not publishable:
         details += f"\n\n{no_reviewable_reason}"
     if rerun and comparison:
         if language == "en":

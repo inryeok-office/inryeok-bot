@@ -9,6 +9,7 @@ from app.codex.schemas import (
     ChangeRelation,
     Finding,
     FindingScope,
+    RelatedContextRelation,
     Severity,
 )
 from app.review.diff import ChangedFile, parse_unified_diff
@@ -16,6 +17,9 @@ from app.review.validator import validate_findings_with_diagnostics
 
 FIXTURE = Path("tests/fixtures/pr348.diff")
 MANIFEST = Path("tests/fixtures/pr348_manifest.json")
+RELATED_PATH = (
+    "src/main/kotlin/team/inreok/getiserver/domain/notification/service/DiscordDeliveryService.kt"
+)
 
 
 def _changed() -> dict[str, ChangedFile]:
@@ -62,6 +66,8 @@ def _cross_finding(anchor: ChangedFileAnchor, **values: object) -> Finding:
             "changed API contract causes the unchanged caller to receive an incompatible result"
         ),
         "changed_file_anchor": anchor,
+        "related_context_path": RELATED_PATH,
+        "related_context_relation": RelatedContextRelation.CALLER_CALLEE,
     }
     base.update(values)
     return Finding(**base)
@@ -116,6 +122,7 @@ def test_changed_api_anchor_allows_concrete_cross_file_impact() -> None:
         0.9,
         True,
         10,
+        related_context_relations={RELATED_PATH: {"CALLER_CALLEE"}},
     )
     assert len(result.findings) == 1
     assert result.rejection_counts == {}

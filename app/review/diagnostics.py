@@ -10,7 +10,7 @@ from app.review.diff import normalize_path, parse_unified_diff
 
 class ContextManifest(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
-    version: Literal["1"] = "1"
+    version: Literal["1", "2"] = "2"
     changed_files: int = Field(ge=0)
     prompt_files: int = Field(ge=0)
     archive_files: int = Field(ge=0)
@@ -26,11 +26,61 @@ class ContextManifest(BaseModel):
     test_files: int = Field(default=0, ge=0)
     caller_callee_files: int = Field(default=0, ge=0)
     risk_signals: list[str] = []
+    related_context_version: Literal["related-context-v2"] | None = None
+    related_context: list[dict[str, object]] = []
+    related_context_exclusions: list[dict[str, object]] = []
+    related_context_fingerprint: str | None = Field(default=None, pattern=r"^[a-f0-9]{64}$")
 
     @field_validator("related_paths")
     @classmethod
     def safe_paths(cls, values: list[str]) -> list[str]:
         return [normalize_path(value) for value in values]
+
+    @field_validator("related_context")
+    @classmethod
+    def safe_related_context(cls, values: list[dict[str, object]]) -> list[dict[str, object]]:
+        allowed_relations = {
+            "INSTRUCTION",
+            "DEFINITION",
+            "IMPORT",
+            "INTERFACE_IMPLEMENTATION",
+            "DTO_CONTRACT",
+            "CALLER_CALLEE",
+            "CONFIGURATION",
+            "TEST",
+        }
+        normalized: list[dict[str, object]] = []
+        for value in values:
+            if set(value) != {"path", "relation", "symbols"}:
+                raise ValueError("unsafe related context manifest")
+            path, relation, symbols = value["path"], value["relation"], value["symbols"]
+            if (
+                not isinstance(path, str)
+                or not isinstance(relation, str)
+                or relation not in allowed_relations
+            ):
+                raise ValueError("invalid related context manifest")
+            if not isinstance(symbols, list) or not all(
+                isinstance(symbol, str) for symbol in symbols
+            ):
+                raise ValueError("invalid related context symbols")
+            normalized.append(
+                {"path": normalize_path(path), "relation": relation, "symbols": symbols}
+            )
+        return normalized
+
+    @field_validator("related_context_exclusions")
+    @classmethod
+    def safe_exclusions(cls, values: list[dict[str, object]]) -> list[dict[str, object]]:
+        for value in values:
+            if (
+                set(value) != {"reason", "count"}
+                or not isinstance(value["reason"], str)
+                or not isinstance(value["count"], int)
+                or value["count"] < 0
+            ):
+                raise ValueError("invalid context exclusion manifest")
+        return values
 
     @field_validator("risk_signals")
     @classmethod

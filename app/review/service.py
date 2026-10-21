@@ -275,6 +275,7 @@ class ReviewService:
             )
             job.context_manifest = {
                 **job.context_manifest,
+                **pack.manifest(),
                 "risk_signals": list(signals),
                 "related_paths": [item.path for item in pack.files],
                 "config_files": sum(item.role == "CONFIG" for item in pack.files),
@@ -314,6 +315,8 @@ class ReviewService:
                     "prompt_version": PROMPT_VERSION,
                     "ignore_patterns": patterns,
                     "risk_signals": signals,
+                    "related_context_version": pack.manifest_version,
+                    "related_context_fingerprint": pack.manifest()["related_context_fingerprint"],
                 },
                 prompt_diff,
                 related_context=(
@@ -401,6 +404,7 @@ class ReviewService:
             effective.allow_suggestions,
             effective.allow_questions,
             effective.allow_positive_fallback,
+            pack.relation_index(),
         )
         if not validation.findings:
             validation = replace(

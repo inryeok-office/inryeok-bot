@@ -373,7 +373,7 @@ async def test_file_and_pr_findings_publish_in_review_summary(app_client, monkey
         assert github.payload["comments"] == []
         assert "파일·PR 단위 검토" in github.payload["body"]
         run = await session.scalar(select(ReviewRun).where(ReviewRun.job_id == job.id))
-    assert run and run.finding_count == 2 and run.published_findings_count == 2
+    assert run and run.finding_count == 1 and run.published_findings_count == 1
 
 
 @pytest.mark.asyncio
@@ -465,8 +465,10 @@ async def test_no_findings_posts_korean_completion_review(app_client, monkeypatc
         ).execute(job)  # type: ignore[arg-type]
         assert github.payload["comments"] == []
         assert (
-            "\uc218\uc815\uc774 \ud544\uc694\ud55c \ubb38\uc81c\ub97c "
-            "\ucc3e\uc9c0 \ubabb\ud588\uc2b5\ub2c8\ub2e4." in github.payload["body"]
+            "\ubcc0\uacbd\uc0ac\ud56d\uacfc \uad00\ub828 \ucf54\ub4dc \uacbd\ub85c\ub97c "
+            "\ud655\uc778\ud588\uc73c\uba70, \ud604\uc7ac \uc218\uc815\uc774 \ud544\uc694\ud55c "
+            "\ubb38\uc81c\ub294 \ubc1c\uacac\ud558\uc9c0 \ubabb\ud588\uc2b5\ub2c8\ub2e4."
+            in github.payload["body"]
         )
 
 

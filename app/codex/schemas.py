@@ -61,6 +61,19 @@ class ChangeRelation(StrEnum):
     PRE_EXISTING_UNRELATED = "PRE_EXISTING_UNRELATED"
 
 
+class RelatedContextRelation(StrEnum):
+    """Static evidence used to select a non-diff repository file."""
+
+    INSTRUCTION = "INSTRUCTION"
+    DEFINITION = "DEFINITION"
+    IMPORT = "IMPORT"
+    INTERFACE_IMPLEMENTATION = "INTERFACE_IMPLEMENTATION"
+    DTO_CONTRACT = "DTO_CONTRACT"
+    CALLER_CALLEE = "CALLER_CALLEE"
+    CONFIGURATION = "CONFIGURATION"
+    TEST = "TEST"
+
+
 class ChangedAnchorKind(StrEnum):
     ADDED_LINE = "ADDED_LINE"
     CHANGED_FILE = "CHANGED_FILE"
@@ -109,6 +122,8 @@ class Finding(BaseModel):
     changed_symbol: str | None = Field(default=None, max_length=300)
     causal_evidence: str | None = Field(default=None, max_length=1200)
     changed_file_anchor: ChangedFileAnchor | None = None
+    related_context_path: str | None = Field(default=None, max_length=1024)
+    related_context_relation: RelatedContextRelation | None = None
     defect_identity: str | None = Field(default=None, max_length=128, pattern=r"^[a-z][a-z0-9_]+$")
     causal_chain: list[str] | None = Field(default=None, min_length=3, max_length=3)
     why_it_matters: str | None = Field(default=None, max_length=1200)
