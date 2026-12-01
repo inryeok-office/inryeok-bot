@@ -44,6 +44,9 @@ services:
   worker:
     <<: *app-runtime
     command: ["python", "-m", "app.jobs.worker"]
+    # systemd starts the worker after the executor on boot. Docker only retries
+    # unexpected failures a bounded number of times between operator checks.
+    restart: "on-failure:5"
     depends_on:
       postgres: {condition: service_healthy}
     volumes:
@@ -57,7 +60,9 @@ services:
       github_egress:
         gw_priority: 1
     healthcheck:
-      test: ["CMD", "python", "-c", "import pathlib,sys;sys.exit(b'app.jobs.worker' not in pathlib.Path('/proc/1/cmdline').read_bytes())"]
+      # Docker init is PID 1; container liveness already proves its child is
+      # running. Check the executor API before reporting review readiness.
+      test: ["CMD", "python", "-m", "app.jobs.health"]
       interval: 30s
       timeout: 5s
       retries: 3

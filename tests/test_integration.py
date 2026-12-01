@@ -44,6 +44,15 @@ class FakeGitHub:
         self.tokens = Tokens()
         self.payload = None
         self.reviews: list[dict[str, object]] = []
+        self.current_head = "b" * 40
+
+    async def get_pull_request(self, *args: object) -> dict[str, object]:
+        return {
+            "state": "open",
+            "draft": False,
+            "merged": False,
+            "head": {"sha": self.current_head},
+        }
 
     async def list_reviews(self, *args: object) -> list[dict[str, object]]:
         return self.reviews
@@ -73,6 +82,45 @@ class FakeCheckout:
 
     async def incremental_diff(self, previous: str, head: str) -> str:
         return self.diff_text
+
+
+@pytest.mark.asyncio
+async def test_auto_head_change_after_execution_blocks_publication(app_client, monkeypatch) -> None:
+    _, factory = app_client
+    monkeypatch.setattr("app.review.service.RepositoryCheckout", FakeCheckout)
+
+    class ChangingHeadGitHub(FakeGitHub):
+        checks = 0
+
+        async def get_pull_request(self, *args: object) -> dict[str, object]:
+            self.checks += 1
+            sha = "b" * 40 if self.checks == 1 else "c" * 40
+            return {"state": "open", "draft": False, "head": {"sha": sha}}
+
+    async with factory() as session:
+        session.add(
+            RepositorySettings(installation_id=1, repository_owner="acme", repository_name="repo")
+        )
+        job = ReviewJob(
+            delivery_id="head-changed-during-review",
+            installation_id=1,
+            repository_owner="acme",
+            repository_name="repo",
+            pull_request_number=7,
+            base_sha="a" * 40,
+            head_sha="b" * 40,
+            trigger_type=TriggerType.AUTO,
+        )
+        session.add(job)
+        await session.commit()
+        github = ChangingHeadGitHub()
+        with pytest.raises(ReviewSkipped) as caught:
+            await ReviewService(
+                session, github, FakeRunner(ReviewOutput(summary="ok", findings=[]))
+            ).execute(job)
+        assert caught.value.outcome_code == "STALE_HEAD"
+        assert github.checks == 2
+        assert github.payload is None
 
 
 @pytest.mark.asyncio
@@ -126,7 +174,7 @@ async def test_new_head_duplicate_only_preserves_still_count_without_review(
         first = ReviewJob(delivery_id="first-head", head_sha="b" * 40, **values)
         session.add(first)
         await session.commit()
-        await ReviewService(session, GitHub(), FakeRunner(output)).execute(first)
+        await ReviewService(session, FakeGitHub(), FakeRunner(output)).execute(first)
         first.status = JobStatus.SUCCEEDED
         second = ReviewJob(
             delivery_id="next-head",
@@ -240,6 +288,7 @@ async def test_fake_end_to_end_worker_pipeline(app_client, monkeypatch) -> None:
         session.add(job)
         await session.commit()
         github = FakeGitHub()
+        github.current_head = job.head_sha
         await ReviewService(session, github, FakeRunner(output)).execute(job)  # type: ignore[arg-type]
         assert job.execution_id is not None
         assert len(job.execution_id) == 32
@@ -369,6 +418,7 @@ async def test_file_and_pr_findings_publish_in_review_summary(app_client, monkey
         session.add(job)
         await session.commit()
         github = FakeGitHub()
+        github.current_head = job.head_sha
         await ReviewService(session, github, FakeRunner(output)).execute(job)  # type: ignore[arg-type]
         assert github.payload["comments"] == []
         assert "파일·PR 단위 검토" in github.payload["body"]
@@ -460,6 +510,7 @@ async def test_no_findings_posts_korean_completion_review(app_client, monkeypatc
         session.add(job)
         await session.commit()
         github = FakeGitHub()
+        github.current_head = job.head_sha
         await ReviewService(
             session, github, FakeRunner(ReviewOutput(summary="ok", findings=[]))
         ).execute(job)  # type: ignore[arg-type]
@@ -498,6 +549,7 @@ async def test_internal_failure_does_not_create_check_run(app_client, monkeypatc
         session.add(job)
         await session.commit()
         github = FakeGitHub()
+        github.current_head = job.head_sha
         with pytest.raises(RuntimeError, match="sensitive internal detail"):
             await ReviewService(session, github, BrokenRunner()).execute(job)  # type: ignore[arg-type]
 
@@ -546,6 +598,7 @@ async def test_completed_auto_review_summary_is_not_repeated(app_client, monkeyp
         session.add(retry)
         await session.commit()
         github = FakeGitHub()
+        github.current_head = retry.head_sha
         await ReviewService(
             session, github, FakeRunner(ReviewOutput(summary="ok", findings=[]))
         ).execute(retry)  # type: ignore[arg-type]

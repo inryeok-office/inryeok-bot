@@ -12,6 +12,10 @@ if [[ "${EUID}" -ne 0 ]]; then
   echo "run as root" >&2
   exit 2
 fi
+if [[ "${INRYEOK_DEPLOY_LOCK_HELD:-0}" != 1 ]]; then
+  exec 9>/run/lock/inryeok-bot-deploy.lock
+  flock -n 9 || { echo "deployment is already running" >&2; exit 1; }
+fi
 [[ -f "${APP_ROOT}/pyproject.toml" ]] || { echo "application source not found" >&2; exit 2; }
 [[ -x "${EXECUTOR_VENV}/bin/pip" ]] || { echo "executor virtualenv not found" >&2; exit 2; }
 
@@ -19,12 +23,9 @@ fi
 systemctl restart "${SERVICE}"
 systemctl is-active --quiet "${SERVICE}"
 
-# The socket lives in systemd's RuntimeDirectory.  Recreating it after the
-# worker bind mount exists can leave the container seeing the old directory
-# inode, so refresh the two consumers after every executor restart.
-if command -v docker >/dev/null 2>&1 && [[ -f "${APP_ROOT}/compose.yml" ]]; then
-  (cd "${APP_ROOT}" && docker compose up -d --force-recreate web worker >/dev/null)
-fi
+# The runtime directory is preserved across executor restarts. This command
+# must not recreate web or worker: the recovery deployer owns that ordering
+# while processing is paused.
 
 # Hashes are safe deployment evidence; source and credentials are not printed.
 sha256sum \

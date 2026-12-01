@@ -4,11 +4,19 @@ import pytest
 from sqlalchemy import select
 
 from app.config import Settings
-from app.jobs.models import JobStatus, OpsIncident, ReviewJob, TriggerType, WebhookDelivery
+from app.jobs.models import (
+    GlobalReviewSettings,
+    JobStatus,
+    OpsIncident,
+    ReviewJob,
+    TriggerType,
+    WebhookDelivery,
+)
 from app.jobs.repository import JobRepository
 from app.ops.alerts import record_incident
 from app.ops.watchdog import inspect_and_recover
 from app.review.model_catalog import load_catalog, validate_model_effort
+from scripts.watchdog import main as watchdog_main
 
 
 def test_verified_model_catalog_is_explicit_and_effort_is_model_scoped() -> None:
@@ -130,3 +138,52 @@ async def test_manual_wait_delivery_is_terminal_and_not_watchdog_stale(app_clien
         assert report["stale_webhooks"] == 0
         assert report["stale_pending"] == 0
         assert report["stale_running"] == 0
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("paused", [False, True])
+async def test_watchdog_preserves_old_pending_jobs(app_client, paused: bool) -> None:
+    _, factory = app_client
+    settings = Settings(environment="test", watchdog_pending_seconds=60)
+    async with factory() as session:
+        session.add(GlobalReviewSettings(id=1, processing_paused=paused))
+        job = ReviewJob(
+            delivery_id=f"old-pending-{paused}",
+            installation_id=1,
+            repository_owner="acme",
+            repository_name="repo",
+            pull_request_number=7,
+            base_sha="a" * 40,
+            head_sha="b" * 40,
+            trigger_type=TriggerType.AUTO,
+            status=JobStatus.PENDING,
+            attempts=0,
+            created_at=datetime.now(UTC) - timedelta(hours=2),
+        )
+        session.add(job)
+        await session.commit()
+        report = await inspect_and_recover(session, settings, apply=True)
+        await session.refresh(job)
+        assert report["stale_pending"] == 1
+        assert report["paused"] is paused
+        assert job.status == JobStatus.PENDING
+        assert job.attempts == 0
+
+
+@pytest.mark.asyncio
+async def test_host_watchdog_fails_for_unpaused_stale_queue(app_client, monkeypatch) -> None:
+    _, factory = app_client
+    monkeypatch.setattr("scripts.watchdog.get_session_factory", lambda: factory)
+    monkeypatch.setattr("scripts.watchdog.get_settings", lambda: Settings(environment="test"))
+
+    async def stale_report(session, settings, *, apply: bool):
+        return {"paused": False, "stale_pending": 1}
+
+    monkeypatch.setattr("scripts.watchdog.inspect_and_recover", stale_report)
+    assert await watchdog_main(True) == 1
+
+    async def paused_report(session, settings, *, apply: bool):
+        return {"paused": True, "stale_pending": 1}
+
+    monkeypatch.setattr("scripts.watchdog.inspect_and_recover", paused_report)
+    assert await watchdog_main(True) == 0

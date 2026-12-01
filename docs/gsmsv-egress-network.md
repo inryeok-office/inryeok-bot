@@ -15,3 +15,6 @@ printing the key:
 
 It requires `root:inryeok-worker`, mode `0640`, and group GID `10001`. It
 changes host file metadata only, never key contents.
+The worker-recovery deploy script runs this preflight before container
+recreation. The queue must first be paused and drained; see
+`docs/worker-recovery.md`.
