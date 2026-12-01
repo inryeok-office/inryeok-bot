@@ -18,6 +18,7 @@ from app.codex.schemas import (
 from app.config import Settings
 from app.github.client import GitHubAPIError
 from app.jobs.models import (
+    CodexModelCatalog,
     FindingRecord,
     GlobalReviewSettings,
     JobStatus,
@@ -82,6 +83,78 @@ class FakeCheckout:
 
     async def incremental_diff(self, previous: str, head: str) -> str:
         return self.diff_text
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("trigger", "action"),
+    [
+        (TriggerType.AUTO, "opened"),
+        (TriggerType.COMMAND, "command"),
+        (TriggerType.RETRY, "command"),
+    ],
+)
+async def test_footer_uses_execution_snapshot_after_global_model_changes(
+    app_client, monkeypatch, trigger: TriggerType, action: str
+) -> None:
+    _, factory = app_client
+    monkeypatch.setattr("app.review.service.RepositoryCheckout", FakeCheckout)
+
+    class ChangingGlobalRunner(FakeRunner):
+        async def run(self, *args: object, **kwargs: object) -> ReviewOutput:
+            assert args[2] == "gpt-6.2-sol"
+            async with factory() as update_session:
+                policy = await update_session.get(GlobalReviewSettings, 1)
+                assert policy is not None
+                policy.model = "gpt-5.6-sol"
+                await update_session.commit()
+            return await super().run(*args, **kwargs)
+
+    async with factory() as session:
+        session.add_all(
+            [
+                GlobalReviewSettings(id=1, model="gpt-6.2-sol", reasoning_effort="medium"),
+                CodexModelCatalog(
+                    model_id="gpt-6.2-sol",
+                    display_name="GPT-6.2 Sol",
+                    description_ko="verified fixture",
+                    enabled=True,
+                    availability_status="VERIFIED",
+                    source="OPERATOR",
+                    supported_efforts=["medium"],
+                    default_effort="medium",
+                    verification_id="mv-verified",
+                ),
+                RepositorySettings(
+                    installation_id=1, repository_owner="acme", repository_name="repo"
+                ),
+            ]
+        )
+        job = ReviewJob(
+            delivery_id=f"attribution-{trigger.value}",
+            installation_id=1,
+            repository_owner="acme",
+            repository_name="repo",
+            pull_request_number=70,
+            base_sha="a" * 40,
+            head_sha="b" * 40,
+            trigger_type=trigger,
+            trigger_action=action,
+            model="gpt-6.2-sol",
+            reasoning_effort="medium",
+            model_source="GLOBAL_DEFAULT",
+            reasoning_source="GLOBAL_DEFAULT",
+            model_verification_id="mv-verified",
+        )
+        session.add(job)
+        await session.commit()
+        github = FakeGitHub()
+        await ReviewService(
+            session, github, ChangingGlobalRunner(ReviewOutput(summary="ok", findings=[]))
+        ).execute(job)
+        assert "*Reviewed with GPT-6.2 Sol · Medium*" in github.payload["body"]
+        assert "GPT-5.6 Sol" not in github.payload["body"]
+        assert job.model == "gpt-6.2-sol"
 
 
 @pytest.mark.asyncio
@@ -360,6 +433,8 @@ async def test_invalid_inline_location_falls_back_to_summary_review(
         assert run and run.github_review_id == 5_107_673_582
         assert github.attempts == 2
         assert github.payload["comments"] == []
+        assert "*Review model: Codex CLI default · Medium*" in github.payload["body"]
+        assert github.payload["body"].count("<!-- inryeok-review:") == 1
 
 
 @pytest.mark.asyncio

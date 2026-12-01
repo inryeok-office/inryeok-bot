@@ -23,6 +23,7 @@ from app.jobs.models import (
     ReviewRun,
     TriggerType,
 )
+from app.review.attribution import attribution_for
 from app.review.context import ContextBudget, select_context
 from app.review.contracts import validate_prompt_version
 from app.review.deduplicator import fingerprint
@@ -416,8 +417,11 @@ class ReviewService:
         findings = validation.findings
         contributed = {id(finding) for finding in findings}
         pass_records = (
-            await self.session.scalars(select(ReviewPass).where(ReviewPass.job_id == job.id))
+            await self.session.scalars(
+                select(ReviewPass).where(ReviewPass.job_id == job.id).order_by(ReviewPass.id)
+            )
         ).all()
+        attribution_line = attribution_for(job, pass_records)
         for record in pass_records:
             if record.raw_count is None:
                 continue
@@ -613,6 +617,7 @@ class ReviewService:
                     },
                     no_reviewable_reason=validation.no_reviewable_reason,
                     allow_suggested_changes=effective.allow_suggested_changes,
+                    attribution_line=attribution_line,
                 )
                 try:
                     posted = await self.github.create_review(
@@ -645,6 +650,7 @@ class ReviewService:
                         include_inline_comments=False,
                         no_reviewable_reason=validation.no_reviewable_reason,
                         allow_suggested_changes=False,
+                        attribution_line=attribution_line,
                     )
                     logger.warning(
                         "GitHub rejected inline review locations; retrying summary-only "

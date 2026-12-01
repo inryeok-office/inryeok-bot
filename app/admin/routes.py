@@ -475,6 +475,7 @@ async def model_catalog_page(
     """Read-only catalog view; verification is deliberately CLI-operated."""
 
     catalog = await load_db_catalog(session)
+    global_settings = await session.get(GlobalReviewSettings, 1)
     return templates.TemplateResponse(
         request,
         "model_catalog.html",
@@ -483,6 +484,10 @@ async def model_catalog_page(
             principal,
             settings,
             model_catalog=catalog,
+            global_model=global_settings.model if global_settings is not None else None,
+            global_effort=(
+                global_settings.reasoning_effort if global_settings is not None else None
+            ),
         ),
     )
 

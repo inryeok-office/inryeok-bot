@@ -21,14 +21,15 @@
   <div class="table-wrap">
     <table class="data-table">
       <caption class="sr-only">Codex 모델 Catalog</caption>
-      <thead><tr><th scope="col">모델</th><th scope="col">용도</th><th scope="col">상태</th><th scope="col">검증 effort</th><th scope="col">CLI</th><th scope="col">최근 결과</th></tr></thead>
+      <thead><tr><th scope="col">모델</th><th scope="col">용도</th><th scope="col">상태</th><th scope="col">검증 effort</th><th scope="col">권장 effort</th><th scope="col">CLI</th><th scope="col">최근 결과</th></tr></thead>
       <tbody>
       {% for item in model_catalog %}
         <tr>
           <td data-label="모델"><strong>{{ item.display_name }}</strong><span class="repo-meta identifier">{{ item.model_id }}</span><span class="repo-meta">{{ item.description_ko }}</span></td>
           <td data-label="용도">{{ item.purpose_ko or '운영자 검증 대기' }}</td>
-          <td data-label="상태">{{ item.availability_status }}{% if item.recommended %}<span class="tag">추천</span>{% endif %}</td>
+          <td data-label="상태">{{ item.availability_status }}{% if item.recommended %}<span class="tag">추천</span>{% endif %}{% if global_model == item.model_id %}<span class="tag">전역 기본값 · {{ global_effort }}</span>{% endif %}</td>
           <td data-label="검증 effort">{% if item.supported_efforts %}{{ item.supported_efforts|join(', ') }}{% else %}<span class="muted">없음</span>{% endif %}</td>
+          <td data-label="권장 effort">{{ item.default_effort or '검증 전' }}</td>
           <td data-label="CLI">{{ item.verified_cli_version or '확인 전' }}</td>
           <td data-label="최근 결과">{% if item.failure_code %}<span class="text-danger">{{ item.failure_code }}</span>{% elif item.selectable %}<span class="text-success">검증 성공</span>{% else %}<span class="muted">검증 대기</span>{% endif %}</td>
         </tr>

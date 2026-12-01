@@ -3,6 +3,7 @@
 GSMSV 운영 worker/executor의 부팅 순서, backup, 안전한 복구 및 rollback은
 `docs/worker-recovery.md`를 먼저 확인합니다. 아래 일반 Compose 명령은
 운영의 미분류 대기 Job을 보호하는 절차를 대신하지 않습니다.
+GPT-6 후보 검증과 전역 모델 변경은 `docs/gpt6-migration.md`를 따릅니다.
 
 운영 도메인은 배포 시 결정하며 코드나 저장소에 고정하지 않습니다.
 production의 `PUBLIC_BASE_URL`에는 HTTPS origin이 필요합니다.

@@ -19,6 +19,7 @@ from app.config import Settings, get_settings
 from app.jobs.models import (
     AdminAuditLog,
     AdminSession,
+    CodexModelCatalog,
     GlobalReviewSettings,
     JobStatus,
     RepositorySettings,
@@ -173,6 +174,53 @@ async def test_admin_empty_model_catalog_explains_cli_default(app_client) -> Non
     assert "Codex CLI 기본 모델 사용 중" in response.text
     assert "검증된 선택 모델이 없습니다" in response.text
     assert 'name="model"' in response.text
+
+
+@pytest.mark.asyncio
+async def test_admin_model_selection_shows_verified_name_id_efforts_and_default(app_client) -> None:
+    client, factory, _, _, repository_id = await authenticated_repository(app_client)
+    async with factory() as session:
+        session.add(
+            CodexModelCatalog(
+                model_id="gpt-6.2-sol",
+                display_name="GPT-6.2 Sol",
+                purpose_ko="기본 코드 리뷰",
+                description_ko="일반적인 코드 리뷰",
+                enabled=True,
+                recommended=True,
+                availability_status="VERIFIED",
+                source="OPERATOR",
+                supported_efforts=["medium", "low"],
+                default_effort="medium",
+                verification_id="mv-verified",
+            )
+        )
+        session.add(
+            CodexModelCatalog(
+                model_id="gpt-6.2-astra",
+                display_name="GPT-6.2 Astra",
+                purpose_ko="복잡한 검토",
+                description_ko="검증 대기",
+                enabled=False,
+                availability_status="CANDIDATE",
+                source="OPERATOR",
+                supported_efforts=[],
+            )
+        )
+        session.add(GlobalReviewSettings(id=1, model="gpt-6.2-sol", reasoning_effort="medium"))
+        await session.commit()
+    catalog_page = (await client.get("/admin/models")).text
+    assert "GPT-6.2 Sol" in catalog_page
+    assert "gpt-6.2-sol" in catalog_page
+    assert "전역 기본값 · medium" in catalog_page
+    assert "권장 effort" in catalog_page
+    assert "CANDIDATE" in catalog_page
+    global_page = (await client.get("/admin/settings")).text
+    assert "GPT-6.2 Sol (gpt-6.2-sol)" in global_page
+    assert "GPT-6.2 Astra" not in global_page
+    repository_page = (await client.get(f"/admin/repositories/{repository_id}")).text
+    assert "GPT-6.2 Sol (gpt-6.2-sol)" in repository_page
+    assert "전역 설정 사용 (gpt-6.2-sol)" in repository_page
 
 
 @pytest.mark.asyncio
