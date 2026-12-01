@@ -1,6 +1,10 @@
 # Unattended operations
 
 The watchdog runs in dry-run mode unless `--apply` is explicitly supplied.
+The host timer runs it through web so it still detects a stopped worker.
+Pending jobs older than the threshold are reported, never automatically
+failed or retried. A paused processing gate suppresses stale-state recovery.
+The host wrapper reports worker and executor health separately.
 It records stale Webhook/Job state using bounded identifiers only. A Job with
 an already-persisted `execution_id` is never automatically re-run: it is
 classified as `UNKNOWN_OUTCOME` and requires operator confirmation. Only a

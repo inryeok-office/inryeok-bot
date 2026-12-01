@@ -56,8 +56,8 @@ class ReviewService:
         self._pass_origins: list[str] = []
         self._candidates: list[Finding] = []
 
-    async def _assert_current_command_head(self, job: ReviewJob) -> None:
-        """Fail closed if a manual request became stale while queued/running."""
+    async def _assert_current_head(self, job: ReviewJob) -> None:
+        """Fail closed before execution and publication for every trigger."""
         current = await self.github.get_pull_request(
             job.installation_id,
             job.repository_owner,
@@ -70,8 +70,8 @@ class ReviewService:
             raise ReviewSkipped("pull request is draft", "PR_NOT_REVIEWABLE")
         raw_head = current.get("head")
         latest_head = str(raw_head.get("sha", "")) if isinstance(raw_head, dict) else ""
-        if latest_head and latest_head != job.head_sha:
-            raise ReviewSkipped("manual review head is stale", "STALE_HEAD")
+        if latest_head != job.head_sha:
+            raise ReviewSkipped("review head is stale or unknown", "STALE_HEAD")
 
     async def _persist_rejection_diagnostics(
         self, run: ReviewRun, diagnostics: list[FindingRejectionDiagnostic]
@@ -152,8 +152,7 @@ class ReviewService:
         effective = resolve(global_settings, config, self.github.settings, catalog=model_catalog)
         if not effective.enabled:
             raise ReviewSkipped("repository is disabled")
-        if job.trigger_action == "command":
-            await self._assert_current_command_head(job)
+        await self._assert_current_head(job)
         # New jobs carry their effective model/effort from enqueue time. Do
         # not silently change an in-flight job when policy is edited later.
         if job.model_source is not None or job.reasoning_source is not None:
@@ -560,8 +559,7 @@ class ReviewService:
         # finding can never be published merely because observability failed.
         await self.session.flush()
         await self.session.commit()
-        if job.trigger_action == "command":
-            await self._assert_current_command_head(job)
+        await self._assert_current_head(job)
         previous_auto_summary = None
         if job.trigger_type in {TriggerType.AUTO, TriggerType.RETRY}:
             previous_auto_summary = await self.session.scalar(

@@ -1,0 +1,17 @@
+[Unit]
+Description=Start Inryeok Bot worker after Docker and executor
+Requires=docker.service
+Wants=inryeok-codex-executor.service
+After=docker.service inryeok-codex-executor.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+WorkingDirectory=/opt/inryeok-bot/app
+ExecStartPre=/usr/bin/test -d /run/inryeok-bot
+ExecStart=/usr/bin/docker compose up -d worker
+ExecStop=/usr/bin/docker compose stop worker
+TimeoutStartSec=120
+
+[Install]
+WantedBy=multi-user.target

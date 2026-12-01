@@ -13,7 +13,8 @@ from app.codex.runner import CodexError
 from app.config import get_settings
 from app.db.session import get_session_factory
 from app.github.client import GitHubAPIError, GitHubClient
-from app.jobs.models import JobStatus, ReviewJob
+from app.jobs.health import executor_is_ready
+from app.jobs.models import GlobalReviewSettings, JobStatus, ReviewJob
 from app.jobs.repository import JobRepository
 from app.logging import configure_logging
 from app.review.diff import DiffError
@@ -205,10 +206,25 @@ async def run_worker() -> None:
         except NotImplementedError:
             pass
     async with get_session_factory()() as session:
-        await JobRepository(session).recover_stale(
-            settings.stale_running_seconds, settings.worker_max_attempts
-        )
+        global_settings = await session.get(GlobalReviewSettings, 1)
+        if global_settings is None or not global_settings.processing_paused:
+            await JobRepository(session).recover_stale(
+                settings.stale_running_seconds, settings.worker_max_attempts
+            )
+    executor_unavailable = False
     while not stop.is_set():
+        if not await executor_is_ready(settings.codex_executor_url):
+            if not executor_unavailable:
+                logger.warning("executor unavailable; worker is not claiming jobs")
+                executor_unavailable = True
+            try:
+                await asyncio.wait_for(stop.wait(), settings.worker_poll_seconds)
+            except TimeoutError:
+                pass
+            continue
+        if executor_unavailable:
+            logger.info("executor ready; worker may claim jobs")
+            executor_unavailable = False
         async with get_session_factory()() as session:
             repository = JobRepository(session)
             job = await repository.claim_next(

@@ -22,6 +22,8 @@ the web/worker image build. After changing `app/codex` or the review schema,
 run `sudo scripts/sync_executor_runtime.sh` before restarting web/worker. The
 command installs only the local package, restarts the executor unit, verifies it
 is active, and prints source/package hashes without exposing source or secrets.
+It does not recreate containers. Use `docs/worker-recovery.md` for the ordered,
+queue-paused deployment and rollback procedure.
 
 ## Database backup and restore
 

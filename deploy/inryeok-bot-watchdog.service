@@ -5,5 +5,5 @@ After=docker.service
 [Service]
 Type=oneshot
 WorkingDirectory=/opt/inryeok-bot/app
-ExecStart=/usr/bin/docker compose exec -T worker python scripts/watchdog.py --apply
+ExecStart=/bin/bash /opt/inryeok-bot/app/scripts/watchdog_host.sh
 User=root

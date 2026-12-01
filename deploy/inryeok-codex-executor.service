@@ -17,6 +17,7 @@ Environment=CODEX_EXECUTION_STATE_DIR=/var/lib/inryeok-bot-executor/executions
 Environment=CODEX_MODEL_ALLOWLIST=
 RuntimeDirectory=inryeok-bot
 RuntimeDirectoryMode=0750
+RuntimeDirectoryPreserve=yes
 UMask=0007
 ExecStart=/bin/sh /opt/inryeok-bot/executor/run-executor.sh
 Restart=on-failure

@@ -125,7 +125,7 @@ async def test_admin_console_uses_korean_operational_labels(app_client) -> None:
     response = await client.get("/admin")
     assert response.status_code == 200
     assert "개요" in response.text
-    assert "전체 운영 상태" in response.text
+    assert "Webhook·DB 상태" in response.text
     assert "리뷰 작업" in response.text
     assert "Review jobs" not in response.text
 
