@@ -120,3 +120,15 @@ async def test_codex_runner_omits_cli_default_model_and_passes_verified_model(
     await runner.run(tmp_path, "review", model="verified-a", reasoning_effort="medium")
     assert "--model" in captured
     assert captured[captured.index("--model") + 1] == "verified-a"
+
+    captured.clear()
+    await runner.run(
+        tmp_path,
+        "review",
+        model="gpt-6.2-sol",
+        reasoning_effort="medium",
+        model_verification_id="mv-verified-1234",
+    )
+    assert captured[captured.index("--model") + 1] == "gpt-6.2-sol"
+    assert 'model_reasoning_effort="medium"' in captured
+    assert not any("reasoning.mode" in str(value) or "pro" == value for value in captured)

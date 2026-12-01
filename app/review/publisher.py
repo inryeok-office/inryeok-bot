@@ -77,6 +77,7 @@ def build_review_payload(
     include_inline_comments: bool = True,
     no_reviewable_reason: str | None = None,
     allow_suggested_changes: bool = True,
+    attribution_line: str = "*Review model: Unknown*",
 ) -> dict[str, Any]:
     language = normalize_locale(language)
     # A legacy executor can still parse POSITIVE, but it must never regain an
@@ -86,7 +87,10 @@ def build_review_payload(
         return {
             "commit_id": head_sha,
             "event": "COMMENT",
-            "body": f"{message(language, 'no_findings')}\n\n<!-- inryeok-review:{marker} -->",
+            "body": (
+                f"{message(language, 'no_findings')}\n\n---\n\n{attribution_line}"
+                f"\n\n<!-- inryeok-review:{marker} -->"
+            ),
             "comments": [],
         }
     inline = [
@@ -144,7 +148,7 @@ def build_review_payload(
                 f"| 이번 리뷰에서 다시 발견하지 않음 | {comparison.get('not_detected', 0)} |\n\n"
                 "> 이번 리뷰에서 다시 발견하지 않았다고 해결을 확정하지 않습니다."
             )
-    body = f"{message(language, 'review_result')}\n\n{overview}\n\n| {message(language, 'severity')} | {message(language, 'count')} |\n| --- | ---: |\n{table}\n\n{message(language, 'types')}: {type_text}\n\n{details}\n\n{message(language, 'head', head=head_sha[:12])}\n\n<!-- inryeok-review:{marker} -->"
+    body = f"{message(language, 'review_result')}\n\n{overview}\n\n| {message(language, 'severity')} | {message(language, 'count')} |\n| --- | ---: |\n{table}\n\n{message(language, 'types')}: {type_text}\n\n{details}\n\n{message(language, 'head', head=head_sha[:12])}\n\n---\n\n{attribution_line}\n\n<!-- inryeok-review:{marker} -->"
     return {
         "commit_id": head_sha,
         "event": "COMMENT",
