@@ -29,21 +29,25 @@ watchdog result even if the container is running.
 1. Record hostname, clean checkout SHA, Alembic revision, Compose and systemd
    states, processing version, and queue counts. Inspect every PENDING job
    against current PR state and head before a resume decision.
-2. Pause via the audited `python scripts/manage_queue.py pause` command in web
+2. With authorized root access, create a PostgreSQL backup using
+   `scripts/backup_postgres.sh` and verify it using
+   `scripts/verify_backup_restore.sh` before changing production policy or
+   files. Keep the verified backup path and previous source SHA for rollback.
+3. Pause via the audited `python scripts/manage_queue.py pause` command in web
    or the admin operations page. Verify `processing_paused=true`, RUNNING=0,
    and PROCESSING delivery=0. Wait for in-flight work instead of terminating it.
-3. With a clean checkout at the reviewed commit and authorized root access,
+4. With a clean checkout at the reviewed commit and authorized root access,
    run `scripts/deploy_worker_recovery.sh --apply EXPECTED_SHA`. It locks the
    deployment, checks the paused queue, verifies GitHub key metadata, creates
-   and restore-tests the official PostgreSQL backup, saves previous units,
+   and restore-tests another current PostgreSQL backup, saves previous units,
    installs tmpfiles and units, builds the application image, synchronizes the
    separately installed executor, and recreates web and worker. It leaves
    processing paused. Backup paths are printed on success.
-4. Verify worker running/healthy with a stable restart count, executor active
+5. Verify worker running/healthy with a stable restart count, executor active
    and socket accessible, watchdog success, web and PostgreSQL healthy, public
    GET health, and unchanged queue counts and attempts. Read only bounded,
    redacted log metadata.
-5. Resolve the backlog separately. Do not resume merely because the worker is
+6. Resolve the backlog separately. Do not resume merely because the worker is
    healthy. Resume only after a reviewed disposition and authorization for
    production review execution.
 
